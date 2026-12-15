@@ -4,10 +4,17 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import Client
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Category, CustomerProfile, Order, PageView, Product, StaffProfile
+
+
+class StorefrontTests(TestCase):
+    def test_empty_catalog_has_no_missing_banner(self):
+        response = self.client.get(reverse("home"))
+        self.assertNotContains(response, "biggeek-hero-iphone17e.jpg")
+        self.assertContains(response, "Каталог пока пуст")
 
 
 class CartApiTests(TestCase):
@@ -220,6 +227,7 @@ class AccountProfileTests(TestCase):
         self.assertIn("email", response.json()["errors"])
 
 
+@override_settings(DEBUG=True, DEMO_CODES=True)
 class RegistrationOrderLinkTests(TestCase):
     def create_guest_order(self, email):
         return Order.objects.create(
@@ -302,6 +310,7 @@ class RegistrationOrderLinkTests(TestCase):
         self.assertFalse(User.objects.filter(username="guest-buyer").exists())
 
 
+@override_settings(DEBUG=True, DEMO_CODES=True)
 class PasswordResetTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -314,6 +323,22 @@ class PasswordResetTests(TestCase):
         response = self.client.get(reverse("login"))
         self.assertContains(response, reverse("password_reset"))
         self.assertContains(response, "Забыли пароль?")
+
+    @override_settings(DEBUG=False, DEMO_CODES=True)
+    def test_live_site_never_returns_demo_codes(self):
+        for route in ("password_reset", "register"):
+            with self.subTest(route=route):
+                response = self.client.post(reverse(route), {"email": "reset@example.com"})
+                self.assertContains(response, "недоступно", status_code=503)
+                self.assertNotIn("pending_password_reset", self.client.session)
+
+    @override_settings(DEBUG=True, DEMO_CODES=False)
+    def test_local_codes_require_consent(self):
+        login = self.client.get(reverse("login"))
+        self.assertNotContains(login, reverse("register"))
+        self.assertNotContains(login, reverse("password_reset"))
+        response = self.client.get(reverse("password_reset"))
+        self.assertEqual(response.status_code, 503)
 
     def test_password_reset_requires_code_and_changes_password(self):
         response = self.client.post(reverse("password_reset"), {"email": "reset@example.com"})
