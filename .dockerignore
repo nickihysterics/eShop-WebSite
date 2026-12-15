@@ -10,3 +10,8 @@ node_modules
 DjangoTemplate-main 3
 tmp
 .env
+
+.agents
+.git
+.env
+media

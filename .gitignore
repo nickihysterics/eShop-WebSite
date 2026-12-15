@@ -36,3 +36,5 @@ tmp/
 node_modules/
 dist/
 build/
+
+/.agents/stack-context.md
