@@ -17,6 +17,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .forms import CheckoutForm, PasswordResetConfirmForm, PasswordResetRequestForm, RegisterForm
+from .context_processors import demo_codes_enabled
 from .models import Category, CustomerProfile, Order, OrderItem, Product
 from .static_utils import product_static_url
 from .tasks import complete_demo_payment, process_order_payment
@@ -108,6 +109,8 @@ def account(request):
 
 
 def register(request):
+    if not demo_codes_enabled():
+        return render(request, "registration/unavailable.html", status=503)
     if request.user.is_authenticated:
         return redirect("account")
     if request.GET.get("reset") == "1":
@@ -192,6 +195,8 @@ def verify_registration(request):
 
 
 def password_reset(request):
+    if not demo_codes_enabled():
+        return render(request, "registration/unavailable.html", status=503)
     if request.GET.get("reset") == "1":
         request.session.pop(PENDING_PASSWORD_RESET_SESSION_KEY, None)
         request.session.modified = True

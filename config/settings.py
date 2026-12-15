@@ -20,7 +20,8 @@ def env_list(name, default):
 
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
-DEBUG = env_bool("DEBUG", True)
+DEBUG = env_bool("DEBUG", False)
+DEMO_CODES = env_bool("DEMO_CODES")
 TESTING = "test" in sys.argv
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1", "0.0.0.0"])
 CSRF_TRUSTED_ORIGINS = env_list(
