@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="auth-page section-shell">
+  <div class="auth-panel">
+    <h1>Подтверждение недоступно</h1>
+    <p>Сервис отправки писем не подключён. Обратитесь к администратору магазина.</p>
+    <a href="{% url 'login' %}">Вернуться ко входу</a>
+  </div>
+</section>
+{% endblock %}

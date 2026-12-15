@@ -5,7 +5,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}eShop{% endblock %}</title>
-  <link rel="preconnect" href="https://esm.sh">
   <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'css/styles.css' %}">
 </head>
@@ -13,30 +12,30 @@
   <header class="site-header">
     <div class="header-main">
       <a class="brand" href="{% url 'home' %}" aria-label="eShop">
-        <span class="brand-mark">e</span>
+        <img width="34" height="34" alt="" src="{% static 'img/mark.svg' %}">
         <span>eShop</span>
       </a>
       <form class="header-search" action="{% url 'catalog' %}" method="get">
-        <input type="search" name="q" placeholder="Apple Watch SE 3" value="{{ request.GET.q }}">
-        <button type="submit" aria-label="Найти"><i data-lucide="search"></i></button>
+        <input type="search" name="q" aria-label="Поиск товаров" placeholder="Поиск по каталогу" value="{{ request.GET.q }}">
+        <button type="submit" aria-label="Найти"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 16l6 6M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg></button>
       </form>
       <nav class="header-actions" aria-label="Профиль и корзина">
         <a class="cart-link" href="{% url 'cart' %}">
-          <i data-lucide="shopping-cart"></i>
+          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 3h3l3 13h12l3-9H5 M8 20h2m7 0h2"/></svg>
           <span>Корзина</span>
           <strong data-cart-count{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</strong>
         </a>
         {% if user.is_authenticated %}
           <a class="icon-link account-link" href="{% if user.is_staff %}{% url 'control_dashboard' %}{% else %}{% url 'account' %}{% endif %}">
-            <i data-lucide="user-round"></i>
+            <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 22a8 8 0 0 1 16 0M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0"/></svg>
             <span class="account-username" title="{{ user.username }}">{{ user.username }}</span>
           </a>
           <form action="{% url 'logout' %}" method="post" class="logout-form">
             {% csrf_token %}
-            <button class="icon-link button-reset" type="submit"><i data-lucide="log-out"></i><span>Выйти</span></button>
+            <button class="icon-link button-reset" type="submit"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 3H3v18h7M8 12h14l-5-5m5 5-5 5"/></svg><span>Выйти</span></button>
           </form>
         {% else %}
-          <a class="icon-link" href="{% url 'login' %}"><i data-lucide="user-round"></i><span>Войти</span></a>
+          <a class="icon-link" href="{% url 'login' %}"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 22a8 8 0 0 1 16 0M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0"/></svg><span>Войти</span></a>
         {% endif %}
       </nav>
     </div>
@@ -66,7 +65,7 @@
   <footer class="site-footer">
     <div class="footer-brand">
       <a class="footer-logo" href="{% url 'home' %}" aria-label="eShop">
-        <span class="brand-mark">e</span>
+        <img width="34" height="34" alt="" src="{% static 'img/mark.svg' %}">
         <span>eShop</span>
       </a>
       <p>Каталог гаджетов с фильтрами, корзиной, демо-оплатой и QR-кодом для получения заказа.</p>
@@ -88,7 +87,7 @@
         <a href="{% url 'account' %}">Личный кабинет</a>
       {% else %}
         <a href="{% url 'login' %}">Войти</a>
-        <a href="{% url 'register' %}">Регистрация</a>
+{% if demo_codes %}<a href="{% url 'register' %}">Регистрация</a>{% endif %}
       {% endif %}
     </nav>
 
@@ -109,7 +108,7 @@
       cartUrl: "{% url 'cart' %}"
     };
   </script>
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
   <script src="{% static 'js/shop-common.js' %}"></script>
   {% block scripts %}{% endblock %}
 </body>

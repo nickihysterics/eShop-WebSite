@@ -26,15 +26,15 @@
 {% if show_verification_modal %}
   <div class="modal-backdrop" role="presentation">
     <section class="verification-modal" role="dialog" aria-modal="true" aria-labelledby="verification-title">
-      <p class="eyebrow">Письмо отправлено</p>
+      <p class="eyebrow">Демонстрация</p>
       <h2 id="verification-title">Подтвердите регистрацию</h2>
-      <p>На {{ verification_email }} отправлен код подтверждения. В демо-режиме письмо показано прямо здесь.</p>
+      <p>Код показан только в локальной демонстрации. Письмо не отправлялось.</p>
       <div class="verification-code" aria-label="Код подтверждения">{{ verification_code }}</div>
       <form method="post" class="verification-form">
         {% csrf_token %}
         <input type="hidden" name="registration_step" value="verify">
         <label>
-          <span>Код из письма</span>
+          <span>Код подтверждения</span>
           <input name="verification_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus required>
         </label>
         {% if verification_error %}<p class="form-error">{{ verification_error }}</p>{% endif %}
