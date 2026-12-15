@@ -1,7 +1,4 @@
-import React, { useEffect, useMemo, useState } from "https://esm.sh/react@18.2.0";
-import { createRoot } from "https://esm.sh/react-dom@18.2.0/client";
-
-const h = React.createElement;
+import { h } from "./dom.js";
 const rootNode = document.getElementById("account-island");
 
 const emptyProfileForm = {
@@ -26,83 +23,82 @@ function formFromUser(user) {
   };
 }
 
-function AccountApp() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("orders");
-  const [selectedOrderId, setSelectedOrderId] = useState(null);
-  const [profileForm, setProfileForm] = useState(emptyProfileForm);
-  const [profileDirty, setProfileDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState({});
+let data;
+let profileForm = {...emptyProfileForm};
+let activeTab = "orders";
+let selectedOrderId;
+let saving = false;
+let errors = {};
+let timer;
+let revision = 0;
 
-  async function loadAccount(options = {}) {
-    try {
-      const account = await window.Shop.apiFetch("/api/account/");
-      setData(account);
-      if (!options.preserveForm && !profileDirty) {
-        setProfileForm(formFromUser(account.user));
-      }
-      if (!selectedOrderId && account.orders.length) {
-        setSelectedOrderId(account.orders[0].id);
-      }
-    } catch (error) {
-      window.Shop.toast(error.message);
-    } finally {
-      setLoading(false);
-    }
+function scheduleRefresh() {
+  clearTimeout(timer);
+  if (activeTab === "orders" && data?.orders.some(order => order.payment_status === "processing")) {
+    timer = setTimeout(loadAccount, 4000);
   }
+}
 
-  useEffect(() => {
-    loadAccount();
-  }, []);
-
-  useEffect(() => {
-    const hasProcessingOrder = data && data.orders.some((order) => order.payment_status === "processing");
-    if (!hasProcessingOrder) return undefined;
-    const timer = window.setInterval(() => loadAccount({ preserveForm: true }), 4000);
-    return () => window.clearInterval(timer);
-  }, [data]);
-
-  const selectedOrder = useMemo(() => {
-    if (!data || !data.orders.length) return null;
-    return data.orders.find((order) => order.id === selectedOrderId) || data.orders[0];
-  }, [data, selectedOrderId]);
-
-  function updateProfileField(name, value) {
-    setProfileForm((current) => ({ ...current, [name]: value }));
-    setProfileDirty(true);
-    setErrors((current) => ({ ...current, [name]: "" }));
+async function loadAccount() {
+  const request = ++revision;
+  try {
+    const result = await window.Shop.apiFetch("/api/account/");
+    if (request !== revision) return;
+    if (!data) profileForm = formFromUser(result.user);
+    data = result;
+    if (activeTab === "orders") render();
+  } catch (error) {
+    if (request !== revision) return;
+    if (!data) rootNode.replaceChildren(error.message, h("button", {onClick: loadAccount}, "Повторить"));
+    else window.Shop.toast(error.message);
+  } finally {
+    scheduleRefresh();
   }
+}
 
-  async function saveProfile(event) {
-    event.preventDefault();
-    setSaving(true);
-    setErrors({});
-    try {
-      const account = await window.Shop.apiFetch("/api/account/", {
-        method: "PATCH",
-        body: profileForm,
-      });
-      setData(account);
-      setProfileForm(formFromUser(account.user));
-      setProfileDirty(false);
-      window.Shop.toast("Профиль сохранен");
-    } catch (error) {
-      if (error.data && error.data.errors) {
-        setErrors(error.data.errors);
-      } else {
-        window.Shop.toast(error.message);
-      }
-    } finally {
-      setSaving(false);
-    }
+function setActiveTab(tab) {
+  activeTab = tab;
+  scheduleRefresh();
+  render();
+}
+
+function setSelectedOrderId(id) {
+  selectedOrderId = id;
+  render();
+}
+
+function updateProfileField(name, value) {
+  profileForm[name] = value;
+  delete errors[name];
+}
+
+async function saveProfile(event) {
+  event.preventDefault();
+  if (saving) return;
+  revision++;
+  saving = true;
+  errors = {};
+  render();
+  try {
+    data = await window.Shop.apiFetch("/api/account/", {method: "PATCH", body: profileForm});
+    profileForm = formFromUser(data.user);
+    window.Shop.toast("Профиль сохранён");
+  } catch (error) {
+    if (error.data?.errors) errors = error.data.errors;
+    else window.Shop.toast(error.message);
+  } finally {
+    saving = false;
+    render();
   }
+}
 
-  if (loading || !data) {
-    return h("div", { className: "empty-state" }, h("h2", null, "Загрузка кабинета"));
-  }
+function render() {
+  const selectedOrder = data.orders.find(order => order.id === selectedOrderId) || data.orders[0];
+  rootNode.replaceChildren(accountLayout(selectedOrder));
+  if (saving) rootNode.querySelectorAll("input,button").forEach(field => { field.disabled = true; });
+}
 
+function accountLayout(selectedOrder) {
   return h(
     "div",
     { className: "account-layout account-dashboard" },
@@ -285,7 +281,7 @@ function OrderDetails({ order }) {
       ? h(
           "div",
           { className: "qr-row" },
-          h("div", { className: "qr-code", dangerouslySetInnerHTML: { __html: order.qr_svg } }),
+          h("img", {className: "qr-code", alt: "QR-код заказа", src: "data:image/svg+xml," + encodeURIComponent(order.qr_svg)}),
           h("div", null, h("h4", null, `Код выдачи: ${order.pickup_code}`), h("p", null, "Покажите QR-код на пункте выдачи, чтобы получить заказ.")),
         )
       : h("div", { className: "order-note" }, "QR-код появится после успешной демо-оплаты и подготовки заказа."),
@@ -293,6 +289,4 @@ function OrderDetails({ order }) {
   );
 }
 
-if (rootNode) {
-  createRoot(rootNode).render(h(AccountApp));
-}
+if (rootNode) loadAccount();

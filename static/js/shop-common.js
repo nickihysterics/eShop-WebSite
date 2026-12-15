@@ -39,10 +39,14 @@
 
     const response = await fetch(url, {
       ...opts,
+      signal: opts.signal || AbortSignal.timeout(15000),
       headers,
       body: opts.body && typeof opts.body !== "string" ? JSON.stringify(opts.body) : opts.body,
     });
-    const data = await response.json().catch(() => ({}));
+    if (!response.headers.get("Content-Type")?.includes("application/json")) {
+      throw new Error("Сервер не вернул данные. Обновите страницу и проверьте вход.");
+    }
+    const data = await response.json();
     if (!response.ok) {
       const error = new Error(data.detail || "Ошибка запроса");
       error.data = data;
@@ -80,9 +84,6 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     updateCartCount(window.ESHOP && window.ESHOP.cartCount);
-    if (window.lucide) {
-      window.lucide.createIcons();
-    }
   });
 
   window.Shop = {

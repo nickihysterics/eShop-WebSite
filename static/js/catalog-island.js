@@ -1,7 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "https://esm.sh/react@18.2.0";
-import { createRoot } from "https://esm.sh/react-dom@18.2.0/client";
-
-const h = React.createElement;
+import { h } from "./dom.js";
 const rootNode = document.getElementById("catalog-island");
 const unique = (items) => Array.from(new Set(items.filter(Boolean)));
 
@@ -109,48 +106,80 @@ function ProductCard({ product }) {
   );
 }
 
-function SkeletonGrid() {
-  return h(
-    "div",
-    { className: "product-grid skeleton-grid", "aria-hidden": "true" },
-    Array.from({ length: 12 }, (_, index) =>
-      h(
-        "article",
-        { className: "product-card skeleton-card", key: index },
-        h("div", { className: "skeleton-image" }),
-        h(
-          "div",
-          { className: "product-body" },
-          h("span", { className: "skeleton-line wide" }),
-          h("span", { className: "skeleton-line" }),
-          h("span", { className: "skeleton-line short" }),
-        ),
-      ),
-    ),
-  );
+const filters = initialFilters();
+let products = [];
+let meta = {categories: [], brands: [], colors: [], memories: []};
+let pagination = {};
+let request;
+let observer;
+let timer;
+let loading = false;
+let loadingMore = false;
+
+function setField(name, value) {
+  filters[name] = value;
+  filters.page = 1;
+  request?.abort();
+  observer?.disconnect();
+  clearTimeout(timer);
+  timer = setTimeout(() => load(1), 220);
 }
 
-function LoadMoreSentinel({ pagination, loadingMore, sentinelRef }) {
-  if (!pagination.total || pagination.pages <= 1) return null;
-  return h(
-    "div",
-    { className: `load-more-sentinel${loadingMore ? " is-loading" : ""}`, ref: sentinelRef },
-    loadingMore
-      ? h("span", { className: "load-more-spinner", "aria-label": "Загружаем товары" })
-      : pagination.has_next
-        ? null
-        : h("span", null, "Все товары показаны"),
-  );
+function toggleArray(name, value) {
+  const list = filters[name];
+  setField(name, list.includes(value) ? list.filter(item => item !== value) : [...list, value]);
 }
 
-function CatalogApp() {
-  const [filters, setFilters] = useState(initialFilters);
-  const [meta, setMeta] = useState({ categories: [], brands: [], colors: [], memories: [] });
-  const [products, setProducts] = useState([]);
-  const [pagination, setPagination] = useState({ page: filters.page, pages: 1, total: 0 });
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const loadMoreRef = useRef(null);
+async function load(page) {
+  request?.abort();
+  const controller = new AbortController();
+  request = controller;
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+  const query = buildParams(filters);
+  const params = buildParams({...filters, page}, {includePage:true});
+  loading = page === 1;
+  loadingMore = !loading;
+  try {
+    const [result, facets] = await Promise.all([
+      window.Shop.apiFetch("/api/products/?" + params, {signal}),
+      page === 1 ? window.Shop.apiFetch("/api/catalog-meta/?" + query, {signal}) : null,
+    ]);
+    if (controller.signal.aborted) return;
+    if (facets) meta = facets;
+    products = page === 1 ? result.products : products.concat(result.products);
+    pagination = result.pagination;
+    filters.page = page;
+    history.replaceState({}, "", location.pathname + (query.size ? "?" + query : ""));
+    loading = loadingMore = false;
+    render();
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    loading = loadingMore = false;
+    window.Shop.toast(error.message);
+    rootNode.querySelector("[data-retry]")?.remove();
+    rootNode.append(h("button", {"data-retry":"", onClick: () => load(page)}, "Повторить запрос"));
+  }
+}
+
+function render() {
+  const inputs = [...rootNode.querySelectorAll("input, select")];
+  const index = inputs.indexOf(document.activeElement);
+  const offset = rootNode.querySelector(".filters-panel")?.scrollTop || 0;
+  rootNode.replaceChildren(catalogLayout());
+  rootNode.querySelectorAll("input, select")[index]?.focus({preventScroll:true});
+  rootNode.querySelector(".filters-panel").scrollTop = offset;
+  observer?.disconnect();
+  const more = rootNode.querySelector("[data-more]");
+  if (more && "IntersectionObserver" in window) {
+    observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting) && !loadingMore) more.click();
+    });
+    observer.observe(more);
+  }
+}
+
+function catalogLayout() {
+  const priceBounds = {min:meta.price_min, max:meta.price_max};
   const sortLabels = {
     featured: "Начиная с популярных",
     price_asc: "Цена по возрастанию",
@@ -158,126 +187,6 @@ function CatalogApp() {
     newest: "Сначала новые",
   };
 
-  useEffect(() => {
-    const panel = document.querySelector(".filters-panel");
-    if (!panel) return undefined;
-
-    let frame = 0;
-    const syncHeight = () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        const panelTop = Math.max(12, panel.getBoundingClientRect().top);
-        const maxHeight = Math.max(280, window.innerHeight - panelTop - 12);
-        panel.style.setProperty("--filters-max-height", `${Math.floor(maxHeight)}px`);
-        frame = 0;
-      });
-    };
-
-    syncHeight();
-    window.addEventListener("scroll", syncHeight, { passive: true });
-    window.addEventListener("resize", syncHeight);
-
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", syncHeight);
-      window.removeEventListener("resize", syncHeight);
-      panel.style.removeProperty("--filters-max-height");
-    };
-  }, []);
-
-  useEffect(() => {
-    const productParams = buildParams(filters, { includePage: true });
-    const metaParams = buildParams({ ...filters, page: 1 });
-    const controller = new AbortController();
-    const isNextPage = filters.page > 1;
-    if (isNextPage) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
-    const timer = window.setTimeout(() => {
-      const productQuery = productParams.toString();
-      const metaQuery = metaParams.toString();
-      Promise.all([
-        window.Shop.apiFetch(`/api/products/?${productQuery}`, { signal: controller.signal }).then((data) => {
-          const nextProducts = data.products || [];
-          setProducts((current) => {
-            if (!isNextPage) return nextProducts;
-            const existingIds = new Set(current.map((product) => product.id));
-            return [...current, ...nextProducts.filter((product) => !existingIds.has(product.id))];
-          });
-          setPagination(data.pagination || { page: filters.page, pages: 1, total: data.count || 0 });
-        }),
-        isNextPage
-          ? Promise.resolve(null)
-          : window.Shop.apiFetch(`/api/catalog-meta/?${metaQuery}`, { signal: controller.signal }).then(setMeta),
-      ])
-        .catch((error) => {
-          if (error.name !== "AbortError") window.Shop.toast(error.message);
-        })
-        .finally(() => {
-          if (isNextPage) {
-            setLoadingMore(false);
-          } else {
-            setLoading(false);
-          }
-        });
-      const nextUrl = `${window.location.pathname}${metaParams.toString() ? `?${metaParams.toString()}` : ""}`;
-      window.history.replaceState({}, "", nextUrl);
-    }, 120);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [filters]);
-
-  useEffect(() => {
-    const node = loadMoreRef.current;
-    if (!node || loading || loadingMore || !pagination.has_next) return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setFilters((current) => {
-          const nextPage = pagination.next_page || current.page + 1;
-          if (!nextPage || current.page >= nextPage) return current;
-          return { ...current, page: nextPage };
-        });
-      },
-      { rootMargin: "520px 0px" },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [loading, loadingMore, pagination.has_next, pagination.next_page]);
-
-  const priceBounds = useMemo(() => {
-    if (!products.length) return { min: meta.price_min, max: meta.price_max };
-    const currentPrices = products.map((product) => Number(product.price)).filter(Boolean);
-    const ceilingPrices = products.map((product) => Number(product.old_price || product.price)).filter(Boolean);
-    return {
-      min: currentPrices.length ? Math.min(...currentPrices) : meta.price_min,
-      max: ceilingPrices.length ? Math.max(...ceilingPrices) : meta.price_max,
-    };
-  }, [products, meta.price_min, meta.price_max]);
-
-  function setField(name, value) {
-    setFilters((current) => ({ ...current, [name]: value, page: name === "page" ? value : 1 }));
-  }
-
-  function toggleArray(name, value) {
-    setFilters((current) => {
-      const exists = current[name].includes(value);
-      return {
-        ...current,
-        [name]: exists ? current[name].filter((item) => item !== value) : [...current[name], value],
-        page: 1,
-      };
-    });
-  }
-
-  const isInitialLoading = loading && !products.length;
   const loadedCount = products.length;
   const totalCount = pagination.total || loadedCount;
 
@@ -385,24 +294,20 @@ function CatalogApp() {
           h("option", { value: "newest" }, "Сначала новые"),
         ),
       ),
-      isInitialLoading
-        ? h(SkeletonGrid)
-        : !loading && !products.length
+      !products.length
           ? h("div", { className: "empty-state" }, h("h3", null, "Ничего не найдено"), h("p", null, "Попробуйте убрать часть фильтров."))
           : h(
-              React.Fragment,
+              "div",
               null,
               h(
                 "div",
                 { className: `product-grid${loading && !loadingMore ? " is-loading" : ""}` },
                 products.map((product) => h(ProductCard, { product, key: product.id })),
               ),
-              h(LoadMoreSentinel, { pagination, loadingMore, sentinelRef: loadMoreRef }),
+              pagination.has_next ? h("button", {"data-more":"", onClick: () => { if (!loadingMore) load(pagination.next_page || filters.page + 1); }}, "Показать ещё") : null,
             ),
     ),
   );
 }
 
-if (rootNode) {
-  createRoot(rootNode).render(h(CatalogApp));
-}
+if (rootNode) load(1);
